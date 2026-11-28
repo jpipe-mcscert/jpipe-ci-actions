@@ -96,10 +96,12 @@ elements that did not pass and why, each diagnostic with its fix, the text repor
 log, and a link to the diagram, which works once the job has ended and uploaded its
 artifacts. Each later run of the job edits that note, found
 by a hidden marker naming the job, and written by the token's user; a run whose commit
-is no longer the merge request's head leaves it alone. A pipeline needs merge request
-pipelines (`rules` or `workflow:rules` on `$CI_PIPELINE_SOURCE == "merge_request_event"`)
-to have a merge request to post on; one from a fork posts on the target project's merge
-request. If the note cannot be posted, the job warns and goes on. `comment: "false"`
+is no longer the merge request's head leaves it alone. The job runs in merge request
+pipelines, as well as in branch and tag pipelines; the project must have merge request
+pipelines (`workflow:rules` on `$CI_PIPELINE_SOURCE == "merge_request_event"`) to have a
+merge request to post on, and its `workflow:rules` should keep a push from running both
+a branch and a merge request pipeline. A merge request from a fork posts on the target
+project's merge request. If the note cannot be posted, the job warns and goes on. `comment: "false"`
 posts none. The job gives the token to the script that posts the note alone; GitLab
 itself sets every CI/CD variable of the pipeline in every job, so protect the variable to
 keep it from the pipelines of unprotected branches.
