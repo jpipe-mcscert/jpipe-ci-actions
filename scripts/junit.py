@@ -88,7 +88,8 @@ def document(report: dict[str, Any] | None, result: int, unreadable: str = "") -
     if result != 0 and not any(
         case.find(tag) is not None for case in suite for tag in ("failure", "error")
     ):
-        why = "a strict run fails a skipped justification" if report["strict"] else "see the job log"
+        skipped = report["strict"] and report["verdict"] == "skip" and result == 1
+        why = "a strict run fails a skipped justification" if skipped else "see the job log"
         message = f"jpipe-runner exited with code {result}; {why}"
         _outcome(_case(suite, "jpipe-runner", name), "error", message, [])
     return _counted(root, suite)

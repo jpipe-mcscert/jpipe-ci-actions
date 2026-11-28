@@ -87,6 +87,13 @@ spec:
 "$[[ inputs.job-name ]]":
   stage: $[[ inputs.stage ]]
   image: $[[ inputs.image ]]
+  # A job without rules runs in branch and tag pipelines only, never in a merge request
+  # pipeline, where the note is posted: these are the same, with merge requests added.
+  # The pipeline's workflow:rules choose which of them run, so that a push runs one.
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
   # Inputs reach the shell through variables, never interpolated into `script`: an
   # interpolated value is shell source, so `$(...)` in a value would run. `expand: false`
   # also stops GitLab expanding `$VAR` inside the value. The names are those scripts/ reads.
@@ -575,7 +582,8 @@ spec:
           if result != 0 and not any(
               case.find(tag) is not None for case in suite for tag in ("failure", "error")
           ):
-              why = "a strict run fails a skipped justification" if report["strict"] else "see the job log"
+              skipped = report["strict"] and report["verdict"] == "skip" and result == 1
+              why = "a strict run fails a skipped justification" if skipped else "see the job log"
               message = f"jpipe-runner exited with code {result}; {why}"
               _outcome(_case(suite, "jpipe-runner", name), "error", message, [])
           return _counted(root, suite)

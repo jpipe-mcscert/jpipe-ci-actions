@@ -53,7 +53,8 @@ def block() -> list[str]:
     """The shell that writes the scripts to $JPIPE_SCRIPTS, one line per item."""
     lines = ['JPIPE_SCRIPTS="$(mktemp -d)"']
     for path in files():
-        text = path.read_text(encoding="utf-8")
+        # Bytes, decoded: read_text() would turn \r and \r\n into \n before the check below.
+        text = path.read_bytes().decode("utf-8")
         name = path.relative_to(ROOT)
         if "$[[" in text:
             raise SystemExit(f"{name}: holds $[[, which GitLab would interpolate")
