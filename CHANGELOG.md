@@ -43,13 +43,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     test that matches a `JPnnn` in the log or the reports must be updated (jPipe Runner's
     [`rules.md`](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/rules.md#codes-before-460)
     maps each one);
+  - the JSON report, the `report` output, is schema 3.0: a program that checks its major
+    version must accept 3;
   - a step whose ids designate no element of the model is left out of the run, no longer
     refused (`JP015`), so that a step library shared between models no longer fails the
     models that use part of it;
+  - a declaration the runner refuses, such as a parameter neither consumed nor observed,
+    is `I03E`, no longer the `JP020` of a library that crashed;
   - step libraries with the same file name run together, no longer refused (`JP021`),
-    and are named after their directory as well, such as `tested_steps`;
-  - with `incremental: true`, the first pull request after the upgrade runs every
-    element, since the runner does not reuse a baseline of schema 2.x (#34).
+    and are named after their directory as well, such as `tested_steps`; one that imports
+    another by the file name they share, `import steps`, now fails to import (`I02E`).
+
+  With `incremental: true`, the cache now keeps a baseline per jPipe Runner version, as
+  installed: a pull request whose runner differs from the base branch's last push runs
+  every element, where it would have restored a report its runner may refuse, as 4.5.0
+  refuses 4.6.0's. So a pull request runs in full after the upgrade, until a push to the
+  base branch saves a baseline of 4.6.0 (#34).
 
 ### Fixed
 - **Installing Graphviz no longer fails the action where it cannot run `sudo apt-get`.**

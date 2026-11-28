@@ -172,16 +172,17 @@ earlier run's JSON report, and takes every other element from it, with the whole
 argument's verdict ([how the runner chooses](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/cli.md#incremental-runs)).
 The comment says what ran again, and why.
 
-The action keeps the baseline in the GitHub Actions cache, one per workflow file and
-artifact name:
+The action keeps the baseline in the GitHub Actions cache, one per workflow file,
+artifact name and jPipe Runner version, since a runner may not read a newer one's report:
 
 - **On a push**, the run is a full one, so that the branch is always checked whole, and
   its report is saved as the baseline of the pull requests into that branch, unless it is
   a dry run, which calls no step.
 - **On a pull request**, the run starts from the last baseline of the base branch, or, if
-  it has none yet, of the repository's default branch, and saves nothing: a pull request
-  cannot write those branches' caches, so a fork cannot plant a baseline. With neither,
-  the run is a full one.
+  it has none yet, of the repository's default branch, made with the same runner, and
+  saves nothing: a pull request cannot write those branches' caches, so a fork cannot
+  plant a baseline. With neither, the run is a full one, as it is once after each change
+  of `runner-version`.
 - **On another event**, such as a schedule, the run is a full one, and saves nothing.
 
 A dry run calls no step, so `incremental` leaves it as it is: it neither starts from a
@@ -198,8 +199,8 @@ run of the push that merges the pull request checks it again.
 ### Upgrading from 2.x
 
 3.0.0 installs jPipe Runner 4.6.0 by default, where 2.x installed 4.5.0. To upgrade the
-action without changing runners at first, set `runner-version: 4.5.0`: 3.0.0 reads the
-reports of both. To use the new default, check what depends on the runner's diagnostics
+action without changing runners at first, set `runner-version: 4.5.0`: the action reads
+the reports of both. To use the new default, check what depends on the runner's diagnostics
 against its changes in 4.6.0
 ([CHANGELOG](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/CHANGELOG.md)):
 
@@ -222,9 +223,11 @@ against its changes in 4.6.0
   reports. One that imports another by the file name they share, `import steps`, now
   fails to import (`I02E`).
 
-With `incremental: true`, the first pull request after the upgrade runs every element:
-the base branch's last report is of schema 2.x, which the runner does not reuse. The
-next push to the base branch saves one it does.
+With `incremental: true`, a pull request runs every element until the base branch has a
+baseline of the same runner: the cache keeps one per runner version, and 3.0.0 does not
+read those of 2.x, whose key has none. The first push to the base branch after the
+upgrade saves one. A pull request still on 2.x, or on `runner-version: 4.5.0`, never
+restores a baseline of 4.6.0, which its runner would refuse.
 
 ### Upgrading from 1.x
 
