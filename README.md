@@ -129,13 +129,13 @@ own yet, and runs in full without one (#30).
 | `working-directory` | `.` | Directory to run from: `justification`, `library` and `python-path` are relative to it. The paths the evidence observes are relative to the step library's file. |
 | `strict` | `false` | Count validation warnings as errors, and fail a skipped justification. |
 | `dry-run` | `false` | Validate the step libraries against the justification, and call no step. |
-| `jobs` | | How many steps to run at a time when the argument does not order them: a number, or `auto` for one per CPU; empty for one at a time. The step libraries must be written for it ([steps that run together](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/authoring.md#steps-that-run-together)): a step that writes a file another evidence observes can fail with `JP019`, now and then. Needs jPipe Runner 4.4.0 or later. |
+| `jobs` | | How many steps to run at a time when the argument does not order them: a number, or `auto` for one per CPU; empty for one at a time. The step libraries must be written for it ([steps that run together](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/authoring.md#steps-that-run-together)): a step that writes a file another evidence observes can fail with `R01E`, now and then. Needs jPipe Runner 4.4.0 or later. |
 | `incremental` | `false` | On a pull request, run again only what changed since the base branch's last report, and reuse the rest from it; on a push, run in full and save the report for the pull requests. See [Incremental runs](#incremental-runs). Needs jPipe Runner 4.5.0 or later. |
 | `baseline` | | With `incremental`, the JSON report to run from, on any event, relative to `working-directory`, instead of the one a push saved. One that does not exist runs everything. |
 | `diagram-format` | `svg` | Format of the diagram of the run: `svg`, `png`, `pdf`, `dot`, `jpg`, `jpeg` or `gif`; empty for none. For a format other than `svg`, the action installs DejaVu Sans if it is missing, for the status symbols (with `apt-get`; elsewhere it warns). |
 | `verbosity` | | What jPipe Runner logs: `quiet` (errors only), `normal` (warnings and errors), `verbose` (what the run does, such as the Python that runs the steps) or `debug` (details, such as the libraries a glob matched and `sys.path`). Empty is `normal`, or `debug` on a re-run with debug logging turned on. |
 | `python-executable` | | Python interpreter to run jPipe Runner with; by default the action sets up Python 3.11, and the GitLab job runs the image's `python3`. |
-| `runner-version` | `4.5.0` | jPipe Runner to install: a release on PyPI (`4.5.0`), or a git ref of its repository. |
+| `runner-version` | `4.6.0` | jPipe Runner to install: a release on PyPI (`4.6.0`), or a git ref of its repository. |
 | `artifact-name` | `jpipe-runner-<job>` | Name of the artifact; set it to run the action twice in one job. On GitLab, the name of the job's artifacts archive. In a matrix, the default is `jpipe-runner-<job>-<index>`, the job's index in the matrix; name it after a matrix value instead (`jpipe-${{ matrix.os }}`) to tell the artifacts apart, and to keep each job's comment on the pull request when the matrix changes. Set it in a reusable workflow called from a matrix, which sees only its own job. |
 | `comment` | `true` | Comment on the pull request, and edit that comment on later runs. On GitLab, the note on the merge request, which needs `gitlab-token`. |
 | `embed-image` | `false` | Commit the diagram to `image-branch`, and show it in the comment. GitHub only, as are the inputs below. |
@@ -172,16 +172,17 @@ earlier run's JSON report, and takes every other element from it, with the whole
 argument's verdict ([how the runner chooses](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/cli.md#incremental-runs)).
 The comment says what ran again, and why.
 
-The action keeps the baseline in the GitHub Actions cache, one per workflow file and
-artifact name:
+The action keeps the baseline in the GitHub Actions cache, one per workflow file,
+artifact name and jPipe Runner version, since a runner may not read a newer one's report:
 
 - **On a push**, the run is a full one, so that the branch is always checked whole, and
   its report is saved as the baseline of the pull requests into that branch, unless it is
   a dry run, which calls no step.
 - **On a pull request**, the run starts from the last baseline of the base branch, or, if
-  it has none yet, of the repository's default branch, and saves nothing: a pull request
-  cannot write those branches' caches, so a fork cannot plant a baseline. With neither,
-  the run is a full one.
+  it has none yet, of the repository's default branch, made with the same runner, and
+  saves nothing: a pull request cannot write those branches' caches, so a fork cannot
+  plant a baseline. With neither, the run is a full one, as it is once after each change
+  of `runner-version`.
 - **On another event**, such as a schedule, the run is a full one, and saves nothing.
 
 A dry run calls no step, so `incremental` leaves it as it is: it neither starts from a
@@ -195,20 +196,56 @@ nor saves one.
 reads without declaring it is never seen to change, and the element is reused; the full
 run of the push that merges the pull request checks it again.
 
+### Upgrading from 2.x
+
+3.0.0 installs jPipe Runner 4.6.0 by default, where 2.x installed 4.5.0. To upgrade the
+action without changing runners at first, set `runner-version: 4.5.0`: the action reads
+the reports of both. To use the new default, check what depends on the runner's diagnostics
+against its changes in 4.6.0
+([CHANGELOG](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/CHANGELOG.md)):
+
+- **Every diagnostic code is renumbered**, from `JPnnn` to `PnnS`: the phase that reports
+  it (`L` loading the model, `I` importing the step libraries, `V` validation, `R` running
+  a step), a number, and `E` or `W` for its severity. `JP019` is now `R01E`, or `R06E`
+  for an observable that raised; `JP005` is `V04E`. A script or a test that matches a
+  `JPnnn` in the log, the JSON report or the JUnit report must be updated:
+  [`rules.md`](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/rules.md#codes-before-460)
+  gives the codes that replaced each one.
+- **The JSON report is schema 3.0**, for the new codes only. A program that reads the
+  `report` output and checks its major version must learn 3.
+- **A step whose ids designate no element of the model is left out of the run**, no
+  longer refused (`JP015`): a step library shared between models no longer fails the
+  models that use part of it. A declaration the runner refuses, such as a parameter that
+  is neither consumed nor observed, is `I03E`, no longer the `JP020` of a library that
+  crashed.
+- **Step libraries with the same file name run together**, no longer refused (`JP021`),
+  and are named after their directory as well: `tested/steps.py` is `tested_steps` in the
+  reports. One that imports another by the file name they share, `import steps`, now
+  fails to import (`I02E`).
+
+With `incremental: true`, a pull request runs every element until the base branch has a
+baseline of the same runner: the cache keeps one per runner version, and 3.0.0 does not
+read those of 2.x, whose key has none. The first push to the base branch after the
+upgrade saves one. A pull request still on 2.x, or on `runner-version: 4.5.0`, never
+restores a baseline of 4.6.0, which its runner would refuse.
+
 ### Upgrading from 1.x
 
-2.0.0 installs jPipe Runner 4.5.0 by default, where 1.x installed 4.0.0. To upgrade the
-action without changing runners at first, set `runner-version: 4.0.0`. To use the new
-default, check the step libraries and the models against the runner's breaking changes
-since 4.0.0 ([CHANGELOG](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/CHANGELOG.md)):
+2.0.0 installed jPipe Runner 4.5.0 by default, where 1.x installed 4.0.0. To upgrade the
+action without changing runners at first, set `runner-version: 4.0.0`. To use a newer
+runner, check the step libraries and the models against the runner's breaking changes
+since 4.0.0 ([CHANGELOG](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/CHANGELOG.md)),
+and those of 4.6.0 ([Upgrading from 2.x](#upgrading-from-2x)). The codes below are those
+of 4.6.0, with the former ones in parentheses:
 
 - **The paths an evidence observes are relative to the step library's file** (4.1.0), no
   longer to `working-directory`. A library that is not in `working-directory` fails with
-  `JP019`, naming the path it looked for, until its paths are rewritten.
+  `R01E` (`JP019`), naming the path it looked for, until its paths are rewritten.
 - **A composed model compiled by jPipe older than 4.0.0 must be compiled again** (4.3.0):
-  the runner stops with `JP016`.
-- **`JP027` is a new warning** (4.3.0): a step that never reads a value it consumes, or an
-  artifact it observes. With `strict: true`, a library that ran may now fail.
+  the runner stops with `V05E` (`JP016`).
+- **`V16W` (`JP027`) is a new warning** (4.3.0): a step that never reads a value it
+  consumes, or an artifact it observes. With `strict: true`, a library that ran may now
+  fail.
 
 Three changes concern workflows, whatever the runner:
 

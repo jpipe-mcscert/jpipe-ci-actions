@@ -43,3 +43,11 @@ every week as well as on every change (#7).
   default until the action's next major release, unless it is recorded here as another
   exception.
 - `runner-version` still pins any release, or a git ref, for a user who wants another one.
+
+## Note (2026-11-28): 3.0.0 and jPipe Runner 4.6.0
+
+4.6.0 is another runner minor release that breaks its consumers: it renumbers every
+diagnostic code (`JP019` is `R01E`) and moves the JSON report to schema 3.0
+(jpipe-runner's ADR-0040). As this decision says, it is not recorded as an exception:
+3.0.0, a major release of the action, absorbs it and moves the default to 4.6.0, and
+the README (*Upgrading from 2.x*) lists what changes for users (#34).

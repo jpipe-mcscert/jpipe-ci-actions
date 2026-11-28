@@ -55,9 +55,9 @@ inputs:
     required: false
     default: ""
   runner-version:
-    description: "jPipe Runner to install: a release on PyPI (4.5.0), or a git ref of its repository (main, a commit)"
+    description: "jPipe Runner to install: a release on PyPI (4.6.0), or a git ref of its repository (main, a commit)"
     required: false
-    default: "4.5.0"
+    default: "4.6.0"
   artifact-name:
     description: "Name of the artifact holding the reports and the diagram; by default jpipe-runner-<job>, and jpipe-runner-<job>-<index> in a matrix. Set it to run the action twice in one job"
     required: false
@@ -150,6 +150,7 @@ runs:
         # Jobs of one matrix share github.job, and an artifact name is unique in a run:
         # in a matrix, the default name ends with the job's index in it.
         ARTIFACT_NAME: ${{ inputs.artifact-name || (strategy.job-total > 1 && format('jpipe-runner-{0}-{1}', github.job, strategy.job-index)) || format('jpipe-runner-{0}', github.job) }}
+        JPIPE_PYTHON: ${{ inputs.python-executable || steps.python.outputs.python-path }}
       run: |
         # One line in $GITHUB_OUTPUT: a line break would let the name set other outputs.
         [[ "$ARTIFACT_NAME" != *$'\n'* ]] || { echo "::error::artifact-name must be one line"; exit 1; }
@@ -158,7 +159,12 @@ runs:
         # same in every run: the cache restores to the path it saved.
         # The ref follows the first "@refs/": a branch's name may hold an @ of its own.
         workflow="${GITHUB_WORKFLOW_REF%%@refs/*}"
-        cache_key="jpipe-runner-baseline-${workflow#*/*/}-$ARTIFACT_NAME-"
+        # And per jPipe Runner version, as installed: a runner may not read the report of a
+        # newer one (4.5.0 refuses 4.6.0's, of schema 3.0). With another runner than the
+        # base branch's last push, a pull request finds no baseline, and runs in full.
+        runner="$("$JPIPE_PYTHON" -m jpipe_runner --version)"
+        runner="${runner##* }"
+        cache_key="jpipe-runner-baseline-${runner//[^0-9A-Za-z.+]/_}-${workflow#*/*/}-$ARTIFACT_NAME-"
         # The cache reads its path as a glob: the file is named by a checksum of the
         # artifact's name, which may hold [, * or ?.
         read -r checksum _ < <(printf '%s' "$ARTIFACT_NAME" | cksum)

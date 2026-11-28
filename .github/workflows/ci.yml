@@ -125,9 +125,10 @@ jobs:
 
   # Runs the action from this checkout on the example, with the real runner: catches a
   # broken wiring in action.yml, and a runner release that the action does not follow.
-  # Each runner from `runners`, and the runner's dev branch, which may break without
-  # failing the workflow: it shows a break before it is released. The jobs are named after
-  # the runner's role, not its version, so that their names stay put across releases.
+  # Each runner from `runners`; 4.5.0, the last to write a report of schema 2.x, which the
+  # action still reads; and the runner's dev branch, which may break without failing the
+  # workflow: it shows a break before it is released. The jobs are named after the
+  # runner's role, not its version, so that their names stay put across releases.
   self-test:
     name: self-test (${{ matrix.runner }} runner)
     needs: runners
@@ -141,6 +142,8 @@ jobs:
             version: ${{ needs.runners.outputs.default }}
           - runner: latest
             version: ${{ needs.runners.outputs.latest }}
+          - runner: schema-2
+            version: 4.5.0
           - runner: dev
             version: dev
     steps:

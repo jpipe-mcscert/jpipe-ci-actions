@@ -31,6 +31,35 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   notes. `comment` works as on
   GitHub, and `comment: "false"` posts none (#31).
 
+### Changed
+- **⚠️ Breaking: the action installs jPipe Runner 4.6.0 by default**, where it installed
+  4.5.0, and reads its JSON report, schema 3.0, as well as those of 1.x and 2.x. 2.x
+  could not read it: with `runner-version: 4.6.0`, it gave no verdict, and its comment
+  only the text report. `runner-version: 4.5.0` keeps the old runner. The runner's
+  changes in 4.6.0 reach workflows that leave `runner-version` unset (README, *Upgrading
+  from 2.x*):
+  - every diagnostic code is renumbered, from `JPnnn` to `PnnS`, a phase, a number and a
+    severity: `JP019` is now `R01E`, `JP016` `V05E`, and `JP027` `V16W`. A script or a
+    test that matches a `JPnnn` in the log or the reports must be updated (jPipe Runner's
+    [`rules.md`](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/rules.md#codes-before-460)
+    maps each one);
+  - the JSON report, the `report` output, is schema 3.0: a program that checks its major
+    version must accept 3;
+  - a step whose ids designate no element of the model is left out of the run, no longer
+    refused (`JP015`), so that a step library shared between models no longer fails the
+    models that use part of it;
+  - a declaration the runner refuses, such as a parameter neither consumed nor observed,
+    is `I03E`, no longer the `JP020` of a library that crashed;
+  - step libraries with the same file name run together, no longer refused (`JP021`),
+    and are named after their directory as well, such as `tested_steps`; one that imports
+    another by the file name they share, `import steps`, now fails to import (`I02E`).
+
+  With `incremental: true`, the cache now keeps a baseline per jPipe Runner version, as
+  installed: a pull request whose runner differs from the base branch's last push runs
+  every element, where it would have restored a report its runner may refuse, as 4.5.0
+  refuses 4.6.0's. So a pull request runs in full after the upgrade, until a push to the
+  base branch saves a baseline of 4.6.0 (#34).
+
 ### Fixed
 - **Installing Graphviz no longer fails the action where it cannot run `sudo apt-get`.**
   It ran `sudo` even as root, and failed in a container without it; without `apt-get`,
