@@ -18,8 +18,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# 1.0: jpipe-runner 4.0; 2.0: 4.1 to 4.4; 2.1: 4.5.
-SUPPORTED = ("1", "2")
+# 1.0: jpipe-runner 4.0; 2.0: 4.1 to 4.4; 2.1: 4.5; 3.0: 4.6, whose diagnostic codes
+# changed format (JP019 became R01E), which this action prints but never matches.
+SUPPORTED = ("1", "2", "3")
 
 
 class Unreadable(Exception):
@@ -36,7 +37,8 @@ def load(path: str) -> dict[str, Any] | None:
         raise Unreadable(f"its JSON report could not be read: {error}") from error
     version = str(report.get("schema_version", "")) if isinstance(report, dict) else ""
     if version.partition(".")[0] not in SUPPORTED:
-        known = " and ".join(f"{major}.x" for major in SUPPORTED)
+        *others, last = (f"{major}.x" for major in SUPPORTED)
+        known = f"{', '.join(others)} and {last}" if others else last
         raise Unreadable(
             f"its JSON report has schema version `{version or 'unknown'}`, and this action"
             f" reads {known} only: a newer release of jpipe-ci-actions may read it"

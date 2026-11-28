@@ -8,6 +8,69 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-11-28
+
+### Added
+- **The GitLab CI/CD component runs jPipe Runner**, as the action does on GitHub. It was
+  a scaffold that ran nothing. Its job installs the runner, runs the justification
+  against its step libraries, keeps the reports, the log and the diagram as the job's
+  artifacts, and fails with the runner's exit code. Its inputs are the action's, with the
+  same names and defaults, but for the GitHub-only ones; `stage`, `job-name` and `image`
+  are GitLab's own, and `incremental` needs `baseline` there. The image, by default
+  `python:3.11-slim`, needs bash and Python, with the packages the step libraries import
+  (#17, #18, [ADR-0004](docs/adr/0004-the-gitlab-component-carries-scripts-inline.md)).
+- **A JUnit XML report of the run**, `junit.xml`, beside the JSON report: one test case
+  per element, failed or skipped with its reason and its diagnostics, and one for
+  validation, which errors when nothing ran. A run that fails the job with no element
+  failed, or wrote no report this action reads, gets one more test case that errors with
+  the exit code. On GitLab, the merge request's test summary shows it; on GitHub, it is
+  in the artifact, and the `junit` output gives its path for a test report action (#19).
+- **The GitLab component posts the run on the merge request**, as the action comments on
+  a pull request, and edits that note on later runs of the job. It needs `gitlab-token`,
+  a new GitLab-only input that names the masked CI/CD variable holding a project access
+  token with the `api` scope, such as `$JPIPE_GITLAB_TOKEN`: `CI_JOB_TOKEN` cannot post
+  notes. `comment` works as on GitHub, and `comment: "false"` posts none (#31).
+
+### Changed
+- **⚠️ Breaking: the action installs jPipe Runner 4.6.0 by default**, where it installed
+  4.5.0, and reads its JSON report, schema 3.0, as well as those of 1.x and 2.x. The
+  action's 2.x could not read it: with `runner-version: 4.6.0`, it gave no verdict, and
+  its comment only the text report. `runner-version: 4.5.0` keeps the old runner. The runner's
+  changes in 4.6.0 reach workflows that leave `runner-version` unset (README, *Upgrading
+  from 2.x*):
+  - every diagnostic code is renumbered, from `JPnnn` to `PnnS`, a phase, a number and a
+    severity: `JP019` is now `R01E`, `JP016` `V05E`, and `JP027` `V16W`. A script or a
+    test that matches a `JPnnn` in the log or the reports must be updated (jPipe Runner's
+    [`rules.md`](https://github.com/jpipe-mcscert/jpipe-runner/blob/main/docs/rules.md#codes-before-460)
+    maps each one);
+  - the JSON report, the `report` output, is schema 3.0: a program that checks its major
+    version must accept 3;
+  - a step whose ids designate no element of the model is left out of the run, no longer
+    refused (`JP015`), so that a step library shared between models no longer fails the
+    models that use part of it;
+  - a declaration the runner refuses, such as a parameter neither consumed nor observed,
+    is `I03E`, no longer the `JP020` of a library that crashed;
+  - step libraries with the same file name run together, no longer refused (`JP021`),
+    and are named after their directory as well, such as `tested_steps`; one that imports
+    another by the file name they share, `import steps`, now fails to import (`I02E`).
+
+  With `incremental: true`, the cache now keeps a baseline per jPipe Runner version, as
+  installed: a pull request whose runner differs from the base branch's last push runs
+  every element, where it would have restored a report its runner may refuse, as 4.5.0
+  refuses 4.6.0's. So a pull request runs in full after the upgrade, until a push to the
+  base branch saves a baseline of 4.6.0 (#34).
+
+### Fixed
+- **Installing Graphviz no longer fails the action where it cannot run `sudo apt-get`.**
+  It ran `sudo` even as root, and failed in a container without it; without `apt-get`,
+  or without a `sudo` that asks no password, it failed when `dot` was missing. It now
+  installs as root without `sudo`, and elsewhere warns that the diagram may not be drawn.
+- **A relative `python-executable` with a `working-directory`** ran jPipe Runner with
+  another Python than the one it was installed into, found from `working-directory`
+  rather than the workspace. Both now use the workspace's.
+- **A git ref as `runner-version` installs where there is no git**, from GitHub's
+  archive of it.
+
 ## [2.0.0] - 2026-11-24
 
 ### Added

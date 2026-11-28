@@ -5,9 +5,8 @@ branding:
   icon: "user-check"
   color: "red"
 
-# Every input needs its counterpart in templates/jpipe-runner.yml (docs/adr/0001). For
-# now the GitLab component is still a scaffold, and this action is the only front end
-# that runs anything: the inputs below are not mirrored there yet.
+# Every input needs its counterpart in templates/jpipe-runner.yml, with the same name and
+# default (docs/adr/0001), unless it only makes sense here: those say "(GitHub only)".
 inputs:
   justification:
     description: "The justification: the JSON file the jPipe compiler writes (jpipe process -f JSON), relative to working-directory"
@@ -56,15 +55,15 @@ inputs:
     required: false
     default: ""
   runner-version:
-    description: "jPipe Runner to install: a release on PyPI (4.5.0), or a git ref of its repository (main, a commit)"
+    description: "jPipe Runner to install: a release on PyPI (4.6.0), or a git ref of its repository (main, a commit)"
     required: false
-    default: "4.5.0"
+    default: "4.6.0"
   artifact-name:
     description: "Name of the artifact holding the reports and the diagram; by default jpipe-runner-<job>, and jpipe-runner-<job>-<index> in a matrix. Set it to run the action twice in one job"
     required: false
     default: ""
   comment:
-    description: "If true, post the result as a comment on the pull request, and edit that comment on later runs (GitHub only)"
+    description: "If true, post the result as a comment on the pull request, and edit that comment on later runs; on GitLab, a note on the merge request"
     required: false
     default: "true"
   embed-image:
@@ -109,6 +108,9 @@ outputs:
   diagram:
     description: "Path to the diagram, if one was drawn"
     value: ${{ steps.run.outputs.diagram }}
+  junit:
+    description: "Path to the JUnit XML report of the run, if one was written, for a test report action: one test case per element, and one for validation"
+    value: ${{ steps.run.outputs.junit }}
   comment-id:
     description: "ID of the pull request comment posted or edited, if one was"
     value: ${{ steps.post.outputs.comment-id }}
@@ -120,29 +122,9 @@ runs:
       if: ${{ inputs.diagram-format != '' && inputs.diagram-format != 'dot' }}
       shell: bash
       env:
-        FORMAT: ${{ inputs.diagram-format }}
-      run: |
-        # Only the dot program is needed. Most GitHub-hosted images have it already.
-        packages=()
-        command -v dot > /dev/null || packages+=(graphviz)
-        # The diagram marks each status with a symbol (✔ ✘ ◌ ⚠). An SVG leaves them to the
-        # browser; any other format draws them with a font installed here, and without
-        # one that has them, they come out as empty boxes. The list is read whole: grep
-        # -q stopping early must not make fc-list fail under pipefail.
-        fonts="$(fc-list : family 2> /dev/null || true)"
-        if [[ "$FORMAT" != "svg" ]] && ! grep -qi "DejaVu Sans" <<< "$fonts"; then
-          if command -v apt-get > /dev/null; then
-            packages+=(fonts-dejavu-core)
-          else
-            echo "::warning::No DejaVu Sans font here, and no apt-get to install it: the status symbols of the $FORMAT diagram may show as empty boxes"
-          fi
-        fi
-        if (( ${#packages[@]} )); then
-          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${packages[@]}" > /dev/null
-          echo "Installed: ${packages[*]}"
-        fi
-        echo "Graphviz: $(dot -V 2>&1)"
+        JPIPE_DIAGRAM_FORMAT: ${{ inputs.diagram-format }}
+        JPIPE_WARNING: "::warning::"
+      run: '"${{ github.action_path }}/scripts/graphviz.sh"'
 
     - name: Set up Python
       id: python
@@ -156,7 +138,7 @@ runs:
       env:
         JPIPE_PYTHON: ${{ inputs.python-executable || steps.python.outputs.python-path }}
         JPIPE_RUNNER_VERSION: ${{ inputs.runner-version }}
-      run: ${{ github.action_path }}/scripts/install.sh
+      run: '"${{ github.action_path }}/scripts/install.sh"'
 
     # A folder of its own: a second run in the same job (see artifact-name) must neither
     # report nor upload the files of the first. The artifact's name also tells this run's
@@ -168,6 +150,7 @@ runs:
         # Jobs of one matrix share github.job, and an artifact name is unique in a run:
         # in a matrix, the default name ends with the job's index in it.
         ARTIFACT_NAME: ${{ inputs.artifact-name || (strategy.job-total > 1 && format('jpipe-runner-{0}-{1}', github.job, strategy.job-index)) || format('jpipe-runner-{0}', github.job) }}
+        JPIPE_PYTHON: ${{ inputs.python-executable || steps.python.outputs.python-path }}
       run: |
         # One line in $GITHUB_OUTPUT: a line break would let the name set other outputs.
         [[ "$ARTIFACT_NAME" != *$'\n'* ]] || { echo "::error::artifact-name must be one line"; exit 1; }
@@ -176,7 +159,12 @@ runs:
         # same in every run: the cache restores to the path it saved.
         # The ref follows the first "@refs/": a branch's name may hold an @ of its own.
         workflow="${GITHUB_WORKFLOW_REF%%@refs/*}"
-        cache_key="jpipe-runner-baseline-${workflow#*/*/}-$ARTIFACT_NAME-"
+        # And per jPipe Runner version, as installed: a runner may not read the report of a
+        # newer one (4.5.0 refuses 4.6.0's, of schema 3.0). With another runner than the
+        # base branch's last push, a pull request finds no baseline, and runs in full.
+        runner="$("$JPIPE_PYTHON" -m jpipe_runner --version)"
+        runner="${runner##* }"
+        cache_key="jpipe-runner-baseline-${runner//[^0-9A-Za-z.+]/_}-${workflow#*/*/}-$ARTIFACT_NAME-"
         # The cache reads its path as a glob: the file is named by a checksum of the
         # artifact's name, which may hold [, * or ?.
         read -r checksum _ < <(printf '%s' "$ARTIFACT_NAME" | cksum)
@@ -219,7 +207,12 @@ runs:
         # The pull request's head, for a pull request; the commit that ran, otherwise.
         JPIPE_SUFFIX: ${{ github.event.pull_request.head.sha || github.sha }}
         JPIPE_OUTPUT_DIR: ${{ steps.folder.outputs.path }}
-      run: JPIPE_OUTPUTS="$GITHUB_OUTPUT" "${{ github.action_path }}/scripts/run.sh"
+      run: |
+        # A relative python-executable is the workspace's, where the install step ran.
+        if [[ "$JPIPE_PYTHON" == */* && "$JPIPE_PYTHON" != /* ]]; then
+          JPIPE_PYTHON="$GITHUB_WORKSPACE/$JPIPE_PYTHON"
+        fi
+        JPIPE_OUTPUTS="$GITHUB_OUTPUT" "${{ github.action_path }}/scripts/run.sh"
 
     # A push runs in full, so that the branch is always checked whole, and saves its report
     # as the baseline of the pull requests into the branch. A pull request saves none: its
