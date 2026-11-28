@@ -92,8 +92,12 @@ def post(gitlab: GitLab, notes: str, marker: str, body: str, head: str, mr: str)
         note = gitlab.call("POST", notes, {"body": body})[0]
         print(f"Posted note {note['id']} on the merge request")
         # Two runs at once can each find no note, and each post one: read again, after
-        # posting, to see the other's.
-        mine = ours(gitlab, notes, marker, user) if user else []
+        # posting, to see the other's. The note is posted even if that read fails.
+        try:
+            mine = ours(gitlab, notes, marker, user) if user else []
+        except (urllib.error.URLError, ValueError, KeyError, TypeError) as error:
+            warn(f"could not look for a second note of this job: {error}")
+            mine = []
     # The oldest is kept, and the others go, so the merge request is back to one.
     for extra in mine[1:]:
         try:

@@ -28,7 +28,11 @@ BEGIN = "# >>> scripts/ and gitlab/job/: written by gitlab/inline.py, do not edi
 END = "# <<< scripts/ and gitlab/job/"
 DELIMITER = "JPIPE_SCRIPT_END"
 # What YAML cannot hold in a block scalar: write such a character as an escape instead.
-UNPRINTABLE = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x84\\x86-\\x9f\\ufffe\\uffff]")
+# A line break other than \n (\r, NEL, LS, PS) is refused too: YAML, and splitlines()
+# below, would end the line there, and the copy would differ from the script.
+UNPRINTABLE = re.compile(
+    "[\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u2028\\u2029\\ufffe\\uffff]"
+)
 
 
 def files() -> list[Path]:
