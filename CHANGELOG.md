@@ -8,6 +8,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-11-28
+
 ### Added
 - **The GitLab CI/CD component runs jPipe Runner**, as the action does on GitHub. It was
   a scaffold that ran nothing. Its job installs the runner, runs the justification
@@ -21,21 +23,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   per element, failed or skipped with its reason and its diagnostics, and one for
   validation, which errors when nothing ran. A run that fails the job with no element
   failed, or wrote no report this action reads, gets one more test case that errors with
-  the exit code. On GitLab, the merge request's test
-  summary shows it; on GitHub, it is in the artifact, and the `junit` output gives its
-  path for a test report action (#19).
+  the exit code. On GitLab, the merge request's test summary shows it; on GitHub, it is
+  in the artifact, and the `junit` output gives its path for a test report action (#19).
 - **The GitLab component posts the run on the merge request**, as the action comments on
   a pull request, and edits that note on later runs of the job. It needs `gitlab-token`,
   a new GitLab-only input that names the masked CI/CD variable holding a project access
   token with the `api` scope, such as `$JPIPE_GITLAB_TOKEN`: `CI_JOB_TOKEN` cannot post
-  notes. `comment` works as on
-  GitHub, and `comment: "false"` posts none (#31).
+  notes. `comment` works as on GitHub, and `comment: "false"` posts none (#31).
 
 ### Changed
 - **⚠️ Breaking: the action installs jPipe Runner 4.6.0 by default**, where it installed
-  4.5.0, and reads its JSON report, schema 3.0, as well as those of 1.x and 2.x. 2.x
-  could not read it: with `runner-version: 4.6.0`, it gave no verdict, and its comment
-  only the text report. `runner-version: 4.5.0` keeps the old runner. The runner's
+  4.5.0, and reads its JSON report, schema 3.0, as well as those of 1.x and 2.x. The
+  action's 2.x could not read it: with `runner-version: 4.6.0`, it gave no verdict, and
+  its comment only the text report. `runner-version: 4.5.0` keeps the old runner. The runner's
   changes in 4.6.0 reach workflows that leave `runner-version` unset (README, *Upgrading
   from 2.x*):
   - every diagnostic code is renumbered, from `JPnnn` to `PnnS`, a phase, a number and a
