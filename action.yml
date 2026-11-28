@@ -55,9 +55,9 @@ inputs:
     required: false
     default: ""
   runner-version:
-    description: "jPipe Runner to install: a release on PyPI (4.5.0), or a git ref of its repository (main, a commit)"
+    description: "jPipe Runner to install: a release on PyPI (4.6.0), or a git ref of its repository (main, a commit)"
     required: false
-    default: "4.5.0"
+    default: "4.6.0"
   artifact-name:
     description: "Name of the artifact holding the reports and the diagram; by default jpipe-runner-<job>, and jpipe-runner-<job>-<index> in a matrix. Set it to run the action twice in one job"
     required: false

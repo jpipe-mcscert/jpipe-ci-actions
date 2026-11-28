@@ -69,8 +69,8 @@ spec:
       description: "Python interpreter to run jPipe Runner with, which sees the packages the step libraries import; by default the image's python3"
       default: ""
     runner-version:
-      description: "jPipe Runner to install: a release on PyPI (4.5.0), or a git ref of its repository (main, a commit)"
-      default: "4.5.0"
+      description: "jPipe Runner to install: a release on PyPI (4.6.0), or a git ref of its repository (main, a commit)"
+      default: "4.6.0"
     # action.yml's default is empty, and computed; GitLab expands the variable in the name.
     artifact-name:
       description: "Name of the job's artifacts archive, holding the reports and the diagram"
@@ -453,16 +453,16 @@ spec:
       #
       # Environment:
       #   JPIPE_PYTHON          Python interpreter to install into (default: python3)
-      #   JPIPE_RUNNER_VERSION  A release on PyPI (4.5.0), or a git ref of the jpipe-runner
+      #   JPIPE_RUNNER_VERSION  A release on PyPI (4.6.0), or a git ref of the jpipe-runner
       #                         repository (main, a branch, a commit), installed from GitHub:
       #                         with git where there is one, from GitHub's archive elsewhere.
-      #                         Default: 4.5.0, as action.yml's runner-version.
+      #                         Default: 4.6.0, as action.yml's runner-version.
       #
       # Platform-neutral: no GitHub or GitLab variables (docs/adr/0001).
       set -euo pipefail
 
       python="${JPIPE_PYTHON:-python3}"
-      version="${JPIPE_RUNNER_VERSION:-4.5.0}"
+      version="${JPIPE_RUNNER_VERSION:-4.6.0}"
       repository="https://github.com/jpipe-mcscert/jpipe-runner"
 
       # A PEP 440 release (4.0.0, 4.1.0rc1, 4.4.0.post1, 4.5.0.dev1) comes from PyPI; anything
@@ -637,8 +637,9 @@ spec:
       from pathlib import Path
       from typing import Any
 
-      # 1.0: jpipe-runner 4.0; 2.0: 4.1 to 4.4; 2.1: 4.5.
-      SUPPORTED = ("1", "2")
+      # 1.0: jpipe-runner 4.0; 2.0: 4.1 to 4.4; 2.1: 4.5; 3.0: 4.6, whose diagnostic codes
+      # changed format (JP019 became R01E), which this action prints but never matches.
+      SUPPORTED = ("1", "2", "3")
 
 
       class Unreadable(Exception):
@@ -655,7 +656,8 @@ spec:
               raise Unreadable(f"its JSON report could not be read: {error}") from error
           version = str(report.get("schema_version", "")) if isinstance(report, dict) else ""
           if version.partition(".")[0] not in SUPPORTED:
-              known = " and ".join(f"{major}.x" for major in SUPPORTED)
+              *others, last = (f"{major}.x" for major in SUPPORTED)
+              known = f"{', '.join(others)} and {last}" if others else last
               raise Unreadable(
                   f"its JSON report has schema version `{version or 'unknown'}`, and this action"
                   f" reads {known} only: a newer release of jpipe-ci-actions may read it"
